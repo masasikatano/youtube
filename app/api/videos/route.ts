@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const KEYWORDS = ["restoration", "bushcraft", "knife making"];
+const KEYWORDS = [
+  "restoration | restoring | woodworking",
+  'bushcraft | "stealth camping" | "off grid"',
+  'knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"',
+];
 
 const CACHE_HEADERS = { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=3600" };
 
