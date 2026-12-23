@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Video = { id: string; title: string; channel: string; publishedAt: string; thumb: string };
+type Video = { id: string; title: string; channel: string; publishedAt: string; thumb: string; likeCount: number };
 type Period = "today" | "week" | "month" | "year";
 const LABELS: { v: Period; label: string }[] = [
   { v: "today", label: "今日" },
@@ -110,7 +110,7 @@ export default function Home() {
               <img src={v.thumb} alt="" loading="lazy" className="aspect-video w-full object-cover" />
               <div className="p-2">
                 <p className="line-clamp-2 text-sm font-medium">{v.title}</p>
-                <p className="mt-1 text-xs text-zinc-600">{v.channel}・{new Date(v.publishedAt).toLocaleDateString("ja-JP")}</p>
+                <p className="mt-1 text-xs text-zinc-600">{v.channel}・{new Date(v.publishedAt).toLocaleDateString("ja-JP")}・👍 {v.likeCount.toLocaleString("ja-JP")}</p>
               </div>
             </button>
           ))}

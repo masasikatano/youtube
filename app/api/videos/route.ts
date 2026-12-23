@@ -115,7 +115,7 @@ export async function GET(req: NextRequest) {
     );
 
     // 重複排除
-    const seen = new Map<string, { id: string; title: string; channel: string; publishedAt: string; thumb: string; desc: string }>();
+    const seen = new Map<string, { id: string; title: string; channel: string; publishedAt: string; thumb: string; desc: string; likeCount: number }>();
     for (const items of lists) {
       for (const it of items) {
         const id = it.id?.videoId;
@@ -128,6 +128,7 @@ export async function GET(req: NextRequest) {
           publishedAt: it.snippet.publishedAt,
           thumb: thumbs?.medium?.url ?? thumbs?.high?.url ?? thumbs?.default?.url ?? "",
           desc: it.snippet.description ?? "",
+          likeCount: 0,
         });
       }
     }
@@ -141,7 +142,7 @@ export async function GET(req: NextRequest) {
     const durations = new Map<string, number>();
     for (const c of chunks) {
       const url =
-        `https://www.googleapis.com/youtube/v3/videos?part=contentDetails` +
+        `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,statistics` +
         `&id=${encodeURIComponent(c.join(","))}&key=${encodeURIComponent(apiKey)}`;
       const r = await fetch(url, { next: { revalidate: 86400 } });
       if (!r.ok) throw new Error(`videos failed: ${r.status} ${await r.text()}`);
@@ -150,6 +151,8 @@ export async function GET(req: NextRequest) {
         const sec = parseDuration(v.contentDetails?.duration ?? "");
         durations.set(v.id, sec);
         if (sec <= 60) shortIds.add(v.id);
+        const entry = seen.get(v.id);
+        if (entry) entry.likeCount = Number(v.statistics?.likeCount ?? 0) || 0;
       }
     }
     // durations に無い動画（videos.list に含まれなかった）は除外
@@ -182,7 +185,7 @@ export async function GET(req: NextRequest) {
     }
     const videos = [...seen.values()]
       .filter((v) => !shortIds.has(v.id) && !/#shorts/i.test(v.title + " " + v.desc))
-      .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt));
+      .sort((a, b) => b.likeCount - a.likeCount || +new Date(b.publishedAt) - +new Date(a.publishedAt));
     console.log(
       `period=${period} searched=${ids.length} excluded_le60=${excludedLe60} excluded_unknown_duration=${excludedUnknownDuration} excluded_short=${excludedShort} excluded_unknown=${excludedUnknown} final=${videos.length}`
     );

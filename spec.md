@@ -14,7 +14,7 @@
    - `bushcraft | "stealth camping" | "off grid"`（最大200件）
    - `knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"`（最大200件）
    - `"mass production process" | "manufacturing process" | "inside a factory" | "factory tour"`（工場プロセス系。最大2ページ×50件＝100件。フレーズ単位で絞り、AI生成工場動画の混入を抑える）
-2. **並び順**: アップロード日順（新しい順）。重複動画は排除する。
+2. **並び順**: like数の降順（同数は新しい順）。検索自体は新しい順で候補を集め、`videos.list` の `statistics.likeCount` で並べ替える。期間内の全動画ではなく、取得した候補の中での順位である。重複動画は排除する。
 3. **期間フィルタ**: デフォルト「今日」。「今日／今週／今月／今年」を選択可。期間の境界はJSTの0時を基準にし、`search.list` の `publishedAfter` で絞る（切替ごとに再取得＋別キャッシュ）。不正な期間パラメータは400で拒否する。
 4. **キャッシュ**: 1日キャッシュ。Vercel の fetch cache `revalidate: 86400`（期間×キーワード単位）に加え、レスポンスにも `s-maxage=86400` を付ける。cron事前キャッシュなし。追加料金なし。エラー応答はキャッシュしない。
 5. **再生**: 埋め込み再生。タップで同一画面に YouTube 埋め込み＋全画面＋2xボタン付き。iPad第6世代 Safari の制限（JS強制2倍速・自動全画面不可）に配慮し、ワンタップで全画面＆速度切替できるUIにする。
