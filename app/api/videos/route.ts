@@ -6,11 +6,14 @@ const KEYWORDS = [
   'knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"',
 ];
 
-const CACHE_HEADERS = { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=3600" };
+const PERIOD_DAYS = { today: 1, week: 7, month: 30, year: 365 } as const;
+type Period = keyof typeof PERIOD_DAYS;
 
-function publishedAfterFor(period: string): string {
-  const days: Record<string, number> = { today: 1, week: 7, month: 30, year: 365 };
-  const d = days[period] ?? 7;
+const CACHE_HEADERS = { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=3600" };
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+
+function publishedAfterFor(period: Period): string {
+  const d = PERIOD_DAYS[period];
   const JST = 9 * 3600 * 1000;
   const nowJst = new Date(Date.now() + JST);
   // JST 今日 00:00 の epoch（UTC 換算）
@@ -28,7 +31,7 @@ function parseDuration(iso: string): number {
 async function isShort(id: string): Promise<"short" | "normal" | "unknown"> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await fetch(`https://www.youtube.com/shorts/${id}`, {
+      const r = await fetch(`https://www.youtube.com/shorts/${encodeURIComponent(id)}`, {
         redirect: "manual",
         cache: "no-store",
         headers: { "User-Agent": "Mozilla/5.0" },
@@ -49,25 +52,54 @@ async function isShort(id: string): Promise<"short" | "normal" | "unknown"> {
   return "unknown";
 }
 
+type SearchItem = {
+  id: { videoId: string };
+  snippet: {
+    publishedAt: string;
+    title: string;
+    channelTitle: string;
+    thumbnails?: {
+      medium?: { url: string };
+      high?: { url: string };
+      default?: { url: string };
+    };
+    description: string;
+  };
+};
+
 export async function GET(req: NextRequest) {
+  const periodParam = new URL(req.url).searchParams.get("period") ?? "today";
+  if (!(periodParam in PERIOD_DAYS)) {
+    return NextResponse.json(
+      { error: "invalid_period" },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
+  }
+  const period = periodParam as Period;
+
   const apiKey = process.env.YOUTUBE_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: "missing API key" }, { status: 500 });
-  const period = new URL(req.url).searchParams.get("period") ?? "week";
+  if (!apiKey) {
+    console.error("YOUTUBE_API_KEY is not set");
+    return NextResponse.json(
+      { error: "server_misconfigured" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
   const publishedAfter = publishedAfterFor(period);
 
   try {
     // 3キーワード並列取得（期間×キーワード単位で1日キャッシュ）
     const lists = await Promise.all(
       KEYWORDS.map(async (q) => {
-        // 4ページ×50件で最大200件/キーワード取得（search 100unit×4リクエスト）
-        const items: { id: { videoId: string }; snippet: { publishedAt: string; title: string; channelTitle: string; thumbnails: { medium?: { url: string } }; description: string } }[] = [];
+        // 4ページ×50件で最大200件/キーワード取得（search 100unit×最大4リクエスト）
+        const items: SearchItem[] = [];
         let pageToken = "";
         for (let p = 0; p < 4; p++) {
           const url =
             `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=date` +
             `&maxResults=50&publishedAfter=${encodeURIComponent(publishedAfter)}` +
-            `&q=${encodeURIComponent(q)}&key=${apiKey}` +
-            (pageToken ? `&pageToken=${pageToken}` : "");
+            `&q=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}` +
+            (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
           const r = await fetch(url, { next: { revalidate: 86400 } });
           if (!r.ok) throw new Error(`search failed: ${r.status} ${await r.text()}`);
           const j = await r.json();
@@ -85,13 +117,14 @@ export async function GET(req: NextRequest) {
       for (const it of items) {
         const id = it.id?.videoId;
         if (!id || seen.has(id)) continue;
+        const thumbs = it.snippet.thumbnails;
         seen.set(id, {
           id,
           title: it.snippet.title,
           channel: it.snippet.channelTitle,
           publishedAt: it.snippet.publishedAt,
-          thumb: it.snippet.thumbnails?.medium?.url ?? "",
-          desc: it.snippet.description,
+          thumb: thumbs?.medium?.url ?? thumbs?.high?.url ?? thumbs?.default?.url ?? "",
+          desc: it.snippet.description ?? "",
         });
       }
     }
@@ -105,7 +138,8 @@ export async function GET(req: NextRequest) {
     const durations = new Map<string, number>();
     for (const c of chunks) {
       const url =
-        `https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${c.join(",")}&key=${apiKey}`;
+        `https://www.googleapis.com/youtube/v3/videos?part=contentDetails` +
+        `&id=${encodeURIComponent(c.join(","))}&key=${encodeURIComponent(apiKey)}`;
       const r = await fetch(url, { next: { revalidate: 86400 } });
       if (!r.ok) throw new Error(`videos failed: ${r.status} ${await r.text()}`);
       const j = await r.json();
@@ -151,6 +185,11 @@ export async function GET(req: NextRequest) {
     );
     return NextResponse.json({ videos }, { headers: CACHE_HEADERS });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    // 上流エラーの詳細（quota状態等）はサーバーログにのみ残し、クライアントへは返さない
+    console.error(`videos API failed (period=${period}):`, e);
+    return NextResponse.json(
+      { error: "upstream_error" },
+      { status: 502, headers: NO_STORE_HEADERS }
+    );
   }
 }

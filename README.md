@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# YouTube 一覧ページ
 
-## Getting Started
+決めたジャンルの新着動画だけを、Shortsを除いて一覧表示する個人用ページ。
+YouTubeのおすすめフィードに入らず、検索キーワードと期間で入口を固定するために作られている。
 
-First, run the development server:
+- 検索キーワード（3グループ）:
+  - `restoration | restoring | woodworking`
+  - `bushcraft | "stealth camping" | "off grid"`
+  - `knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"`
+- 期間フィルタ: 「今日／今週／今月／今年」（デフォルトは「今日」）。新しい順に表示し、重複動画は排除する
+- Shorts除外: 60秒以下、61〜190秒帯は `/shorts/<id>` のリダイレクト判定、`#shorts` 表記の3段構え
+- 再生: 同一画面の埋め込みプレイヤーで、全画面ボタンと2倍速ボタンを付ける（iPad Safariの制限への配慮）
+- キャッシュ: 検索・詳細取得とも1日キャッシュ（`revalidate: 86400`）
+
+仕様の詳細は [spec.md](spec.md)、Vercelへのデプロイ手順は [README_Vercel.md](README_Vercel.md) を参照。
+
+## ローカル開発
 
 ```bash
+npm install
+cp .env.example .env.local   # YOUTUBE_API_KEY を記入する
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+<http://localhost:3000> を開く。開発モードではキャッシュが効かず、開くたびに
+YouTube APIのquotaを消費する点に注意（1期間あたり最大で約1,212 unit。
+内訳は [spec.md](spec.md) のAPI見積もりを参照）。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 環境変数
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| 変数 | 必須 | 用途 |
+|---|---|---|
+| `YOUTUBE_API_KEY` | 必須 | YouTube Data API v3 のキー。サーバー側でのみ使用し、ブラウザには露出しない |
+| `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD` | 任意 | 両方を設定した場合のみ、サイト全体にBasic認証が掛かる |
 
-## Learn More
+認証を設定しない場合、ページも `/api/videos` も公開状態になる。
+第三者がAPIエンドポイントを叩いてquotaを消費する経路を塞ぎたい場合は、
+Basic認証の環境変数を設定すること。
 
-To learn more about Next.js, take a look at the following resources:
+## ライセンス
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+ライセンスは未設定。個人利用を前提としており、再配布・改変の許諾は明示されていない。
