@@ -1,7 +1,7 @@
 # YouTube 一覧ページ spec（実装済み）
 
 ## 目的
-- `restoration` / `bushcraft` / `knife making` を中心とする検索結果一覧を Vercel Hobby で表示する個人用ページ。
+- `restoration` / `bushcraft` / `knife making` と工場プロセス系を中心とする検索結果一覧を Vercel Hobby で表示する個人用ページ。
 - おすすめフィードに入らず、決めたジャンルと期間だけを見るための入口の固定が目的。
 
 ## リポジトリ・キー
@@ -9,10 +9,11 @@
 - APIキー: `YOUTUBE_API_KEY` を Vercel Environment Variables に登録する（ローカルでは `.env.local`、雛形は `.env.example`）。キーはサーバー側でのみ使用し、ブラウザには露出しない。
 
 ## 仕様（実装済み）
-1. **検索範囲**: 次の3キーワードグループの結果を混ぜて1一覧に表示する。各グループ最大4ページ×50件（最大200件）取得する。
-   - `restoration | restoring | woodworking`
-   - `bushcraft | "stealth camping" | "off grid"`
-   - `knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"`
+1. **検索範囲**: 次の4キーワードグループの結果を混ぜて1一覧に表示する。取得量はグループごとに指定し、工場系は投稿量が多く一覧を占有しやすいため他より少なく抑える。
+   - `restoration | restoring | woodworking`（最大4ページ×50件＝200件）
+   - `bushcraft | "stealth camping" | "off grid"`（最大200件）
+   - `knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"`（最大200件）
+   - `"mass production process" | "manufacturing process" | "inside a factory" | "factory tour"`（工場プロセス系。最大2ページ×50件＝100件。フレーズ単位で絞り、AI生成工場動画の混入を抑える）
 2. **並び順**: アップロード日順（新しい順）。重複動画は排除する。
 3. **期間フィルタ**: デフォルト「今日」。「今日／今週／今月／今年」を選択可。期間の境界はJSTの0時を基準にし、`search.list` の `publishedAfter` で絞る（切替ごとに再取得＋別キャッシュ）。不正な期間パラメータは400で拒否する。
 4. **キャッシュ**: 1日キャッシュ。Vercel の fetch cache `revalidate: 86400`（期間×キーワード単位）に加え、レスポンスにも `s-maxage=86400` を付ける。cron事前キャッシュなし。追加料金なし。エラー応答はキャッシュしない。
@@ -22,8 +23,8 @@
 8. **エラー処理**: 上流APIのエラー詳細はサーバーログにのみ残し、クライアントには汎用エラーを返す。
 
 ## API見積もり
-- 1期間あたり最大で、search 100unit × 3KW × 4ページ ＝ 1,200unit ＋ videos.list 詳細取得（最大600件を50件ずつ、1unit×12リクエスト ＝ 12unit）で、約1,212unit。
-- 4期間すべてを同日に新規取得しても約4,848unitで、デフォルトquota（10,000unit/日）の範囲内。1日キャッシュのため、通常は期間ごとに1日1回程度の消費になる。
+- 1期間あたり最大で、search 100unit ×（3グループ×4ページ ＋ 工場系2ページ）＝ 1,400unit ＋ videos.list 詳細取得（最大700件を50件ずつ、1unit×14リクエスト ＝ 14unit）で、約1,414unit。
+- 4期間すべてを同日に新規取得しても約5,656unitで、デフォルトquota（10,000unit/日）の範囲内。1日キャッシュのため、通常は期間ごとに1日1回程度の消費になる。
 - 開発モード（`npm run dev`）ではキャッシュが効かず、開くたびに上記を消費する。
 
 ## 状態

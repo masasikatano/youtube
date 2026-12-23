@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const KEYWORDS = [
-  "restoration | restoring | woodworking",
-  'bushcraft | "stealth camping" | "off grid"',
-  'knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"',
+// pages はグループごとの取得ページ数（1ページ50件）。
+// 工場系は投稿量が多く一覧を占有しやすいため、他より少なく抑える。
+const KEYWORD_GROUPS: { q: string; pages: number }[] = [
+  { q: "restoration | restoring | woodworking", pages: 4 },
+  { q: 'bushcraft | "stealth camping" | "off grid"', pages: 4 },
+  { q: 'knife making | blacksmithing | forging | leathercraft | "leather working" | "shoe clean"', pages: 4 },
+  { q: '"mass production process" | "manufacturing process" | "inside a factory" | "factory tour"', pages: 2 },
 ];
 
 const PERIOD_DAYS = { today: 1, week: 7, month: 30, year: 365 } as const;
@@ -88,13 +91,13 @@ export async function GET(req: NextRequest) {
   const publishedAfter = publishedAfterFor(period);
 
   try {
-    // 3キーワード並列取得（期間×キーワード単位で1日キャッシュ）
+    // キーワードグループを並列取得（期間×キーワード単位で1日キャッシュ）
     const lists = await Promise.all(
-      KEYWORDS.map(async (q) => {
-        // 4ページ×50件で最大200件/キーワード取得（search 100unit×最大4リクエスト）
+      KEYWORD_GROUPS.map(async ({ q, pages }) => {
+        // pages×50件取得（search 100unit×pagesリクエスト）
         const items: SearchItem[] = [];
         let pageToken = "";
-        for (let p = 0; p < 4; p++) {
+        for (let p = 0; p < pages; p++) {
           const url =
             `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=date` +
             `&maxResults=50&publishedAfter=${encodeURIComponent(publishedAfter)}` +
